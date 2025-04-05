@@ -25,7 +25,8 @@
         <activity android:name=".PrivateSpaceActivity"
             android:exported="true"
             android:theme="@style/Theme.TransparentActivity"
-            android:excludeFromRecents="true">
+            android:excludeFromRecents="true"
+            android:featureFlag="android.multiuser.enable_moving_content_into_private_space">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -36,10 +37,12 @@
         <service
             android:name=".filetransfer.FileTransferService"
             android:exported="false"
-            android:foregroundServiceType="mediaProcessing" />
+            android:foregroundServiceType="mediaProcessing"
+            android:featureFlag="android.multiuser.enable_moving_content_into_private_space"/>
 
     </application>
 
+    <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES_FULL" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
