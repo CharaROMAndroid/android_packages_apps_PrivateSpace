@@ -20,6 +20,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -43,7 +44,7 @@ class PrivateSpaceViewModel(private val storageHelper: StorageHelper = StorageHe
     var uiState by mutableStateOf(PrivateSpaceUiState.STARTED)
         private set
 
-    private var fileUris: ArrayList<Uri> = ArrayList()
+    @VisibleForTesting internal var fileUris: ArrayList<Uri> = ArrayList()
 
     fun showMoveFilesDialog(uris: ArrayList<Uri>) {
         fileUris = uris
@@ -82,7 +83,7 @@ class PrivateSpaceViewModel(private val storageHelper: StorageHelper = StorageHe
         uiState = PrivateSpaceUiState.FINISHED
     }
 
-    fun validateSelectedFilesSize(context: Context, uris: List<Uri>): Boolean {
+    fun validateSelectedFileLimits(context: Context, uris: List<Uri>): Boolean {
         val numberOfFiles = uris.size
         val totalBytes =
             storageHelper.calculateTotalSize(

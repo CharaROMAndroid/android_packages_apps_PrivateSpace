@@ -175,7 +175,7 @@ class PrivateSpaceActivity : ComponentActivity() {
 
     private fun handleDocumentSelection(data: Intent) {
         val uris = getValidatedUriList(data)
-        if (viewModel.validateSelectedFilesSize(applicationContext, uris)) {
+        if (viewModel.validateSelectedFileLimits(applicationContext, uris)) {
             viewModel.showMoveFilesDialog(uris)
         }
     }
