@@ -172,32 +172,36 @@ class PrivateSpaceActivity : ComponentActivity() {
     }
 
     private fun handleDocumentSelection(data: Intent) {
-        val uris = buildList {
-            // Single URI is passed in data, multiple URIs are passed in clipData
-            data.data?.let {
-                if (isUriFromSameUser(it)) {
-                    showCannotTransferFromSameUserToast()
-                    return@let
-                }
-                persistUriPermissions(it)
-                add(it)
-            }
-            data.clipData?.let { clipData ->
-                for (i in 0 until clipData.itemCount) {
-                    val uri = clipData.getItemAt(i).uri
-                    if (isUriFromSameUser(uri)) {
-                        showCannotTransferFromSameUserToast()
-                        return@let
-                    }
-                    persistUriPermissions(uri)
-                    add(uri)
-                }
-            }
-        }
-
+        val uris = getValidatedUriList(data)
         if (viewModel.validateSelectedFilesSize(applicationContext, uris)) {
             viewModel.showMoveFilesDialog(uris)
         }
+    }
+
+    private fun getValidatedUriList(data: Intent): ArrayList<Uri> {
+        // Single Uri is passed in intent's data, multiple uris in clip data
+        data.data?.let {
+            if (isUriFromSameUser(it)) {
+                showCannotTransferFromSameUserToast()
+                return arrayListOf()
+            }
+            persistUriPermissions(it)
+            return arrayListOf(it)
+        }
+        data.clipData?.let { clipData ->
+            val uriList = ArrayList<Uri>()
+            for (i in 0 until clipData.itemCount) {
+                val uri = clipData.getItemAt(i).uri
+                if (isUriFromSameUser(uri)) {
+                    showCannotTransferFromSameUserToast()
+                    return arrayListOf()
+                }
+                persistUriPermissions(uri)
+                uriList.add(uri)
+            }
+            return uriList
+        }
+        return arrayListOf()
     }
 
     private fun persistUriPermissions(uri: Uri) {

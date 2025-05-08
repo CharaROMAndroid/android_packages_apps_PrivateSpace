@@ -43,9 +43,9 @@ class PrivateSpaceViewModel(private val storageHelper: StorageHelper = StorageHe
     var uiState by mutableStateOf(PrivateSpaceUiState.STARTED)
         private set
 
-    private var fileUris: List<Uri> = emptyList()
+    private var fileUris: ArrayList<Uri> = ArrayList()
 
-    fun showMoveFilesDialog(uris: List<Uri>) {
+    fun showMoveFilesDialog(uris: ArrayList<Uri>) {
         fileUris = uris
         if (uris.isNotEmpty()) {
             uiState = PrivateSpaceUiState.SHOW_MOVE_FILES_DIALOG
@@ -127,7 +127,7 @@ class PrivateSpaceViewModel(private val storageHelper: StorageHelper = StorageHe
 
     private fun getServiceIntent(context: Context): Intent {
         val intent = Intent(context, FileTransferService::class.java)
-        intent.putParcelableArrayListExtra(SOURCE_URIS_EXTRA, ArrayList(fileUris))
+        intent.putParcelableArrayListExtra(SOURCE_URIS_EXTRA, fileUris)
         intent.putExtra(DESTINATION_PATH_EXTRA, Environment.DIRECTORY_DOWNLOADS)
         return intent
     }
