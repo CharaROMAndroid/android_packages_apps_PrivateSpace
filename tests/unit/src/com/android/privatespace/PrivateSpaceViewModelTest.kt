@@ -17,7 +17,9 @@
 package com.android.privatespace
 
 import android.content.Context
+import android.multiuser.Flags
 import android.net.Uri
+import android.platform.test.annotations.RequiresFlagsEnabled
 import android.privatespace.TestUtils.Companion.getTestUris
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.privatespace.filetransfer.FileTransferService
@@ -31,6 +33,7 @@ import org.mockito.Mockito.`when` as whenever
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
 
+@RequiresFlagsEnabled(Flags.FLAG_ENABLE_MOVING_CONTENT_INTO_PRIVATE_SPACE)
 @RunWith(AndroidJUnit4::class)
 class PrivateSpaceViewModelTest {
     private lateinit var privateSpaceViewModel: PrivateSpaceViewModel
