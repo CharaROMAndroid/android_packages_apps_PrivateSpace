@@ -57,6 +57,7 @@ open class NotificationsHelper(val context: Context) {
             )
         channel.description =
             context.getString(R.string.filetransfer_notification_channel_description)
+        channel.setShowBadge(false)
         notificationManager.createNotificationChannel(channel)
     }
 
