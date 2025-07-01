@@ -20,10 +20,9 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import android.content.pm.ApplicationInfo
+import android.content.ContextWrapper
 import android.icu.text.MessageFormat
 import android.multiuser.Flags
-import android.os.Build
 import android.platform.test.annotations.RequiresFlagsEnabled
 import android.platform.test.flag.junit.CheckFlagsRule
 import android.platform.test.flag.junit.DeviceFlagsValueProvider
@@ -45,9 +44,9 @@ import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mock
 import org.mockito.Mockito.atMostOnce
+import org.mockito.Mockito.mockitoSession
 import org.mockito.Mockito.verify
-import org.mockito.Mockito.`when` as whenever
-import org.mockito.MockitoAnnotations
+import org.mockito.MockitoSession
 import org.mockito.kotlin.verifyNoMoreInteractions
 
 @RequiresFlagsEnabled(Flags.FLAG_ENABLE_MOVING_CONTENT_INTO_PRIVATE_SPACE)
@@ -56,17 +55,14 @@ class NotificationsHelperTest {
     @get:Rule val checkFlagsRule: CheckFlagsRule = DeviceFlagsValueProvider.createCheckFlagsRule()
     private lateinit var notificationsHelper: NotificationsHelper
 
-    @Mock private lateinit var mockContext: Context
-    private var realContext: Context =
-        InstrumentationRegistry.getInstrumentation().getTargetContext()
+    private lateinit var mockContext: Context
+    private var realContext: Context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Mock private lateinit var notificationManager: NotificationManager
 
-    private var applicationInfo = ApplicationInfo()
-    private var closeable: AutoCloseable? = null
+    private lateinit var mockitoSession: MockitoSession
 
     companion object {
-        private const val PACKAGE_NAME = "com.android.privatespace.tests"
         private const val CHANNEL_ID: String = "FileTransferProgress"
         private const val COUNT_NOTIFICATION_ARGUMENT_KEY: String = "count"
         private const val NOTIFICATION_ID: Int = 1
@@ -74,21 +70,22 @@ class NotificationsHelperTest {
 
     @Before
     fun setUp() {
-        closeable = MockitoAnnotations.openMocks(this)
-        whenever(mockContext.getSystemService(eq(Context.NOTIFICATION_SERVICE)))
-            .thenReturn(notificationManager)
-        whenever(mockContext.getSystemServiceName(eq(NotificationManager::class.java)))
-            .thenReturn(Context.NOTIFICATION_SERVICE)
-        whenever(mockContext.resources).thenReturn(realContext.resources)
-        whenever(mockContext.user).thenReturn(realContext.user)
-        whenever(mockContext.userId).thenReturn(realContext.userId)
+        mockitoSession = mockitoSession().initMocks(this).startMocking()
+        mockContext =
+            object : ContextWrapper(realContext) {
+                override fun getSystemService(name: String): Any? {
+                    if (NOTIFICATION_SERVICE == name) {
+                        return notificationManager
+                    }
+                    return super.getSystemService(name)
+                }
+            }
         notificationsHelper = NotificationsHelper(mockContext)
-        mockContextProperties()
     }
 
     @After
     fun tearDown() {
-        closeable?.close()
+        mockitoSession.finishMocking()
     }
 
     @Test
@@ -352,18 +349,12 @@ class NotificationsHelperTest {
         return msgFormat.format(arguments)
     }
 
-    private fun mockContextProperties() {
-        whenever(mockContext.packageName).thenReturn(PACKAGE_NAME)
-        applicationInfo.targetSdkVersion = Build.VERSION_CODES.BAKLAVA
-        whenever(mockContext.applicationInfo).thenReturn(applicationInfo)
-    }
-
     @IntTestParameter(1, 10)
-    @kotlin.annotation.Retention(AnnotationRetention.RUNTIME)
+    @Retention(AnnotationRetention.RUNTIME)
     private annotation class NumberOfFilesTestParameter
 
     @EnumTestParameter(TransferType::class)
-    @kotlin.annotation.Retention(AnnotationRetention.RUNTIME)
+    @Retention(AnnotationRetention.RUNTIME)
     private annotation class TransferTypeTestParameter
 
     enum class TransferType {
