@@ -97,6 +97,7 @@ class NotificationsHelperTest {
         assertThat(notificationChannel.importance).isEqualTo(NotificationManager.IMPORTANCE_HIGH)
         assertThat(notificationChannel.name).isNotNull()
         assertThat(notificationChannel.description).isNotNull()
+        assertThat(notificationChannel.canShowBadge()).isFalse()
     }
 
     @Test
