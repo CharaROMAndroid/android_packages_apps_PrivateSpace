@@ -37,12 +37,12 @@ class FilesLoggingDetails {
 
     private val _failedFileDetails = mutableListOf<FailedFileDetails>()
 
-    fun addSuccessFilesDetails(mimeType: String, sizeBytes: Long) {
+    fun addSuccessFileDetails(sizeBytes: Long, mimeType: String) {
         totalSuccessFilesSize += sizeBytes
         _successFilesMimeTypes.add(mimeType)
     }
 
-    fun addFailedFilesDetails(sizeBytes: Long, errorCode: Int, mimeType: String) {
+    fun addFailedFileDetails(errorCode: Int, sizeBytes: Long, mimeType: String) {
         totalFailedFilesSize += sizeBytes
         _failedFileDetails.add(FailedFileDetails(errorCode, mimeType))
     }

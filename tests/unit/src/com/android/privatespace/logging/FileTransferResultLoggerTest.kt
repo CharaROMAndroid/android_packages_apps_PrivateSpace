@@ -67,7 +67,7 @@ class FileTransferResultLoggerTest {
     @Test
     fun logTransferSuccessOrPartialSuccess_success_singleFile() {
         val filesLoggingDetails = FilesLoggingDetails()
-        filesLoggingDetails.addSuccessFilesDetails(sizeBytes = 1111, mimeType = "image/jpeg")
+        filesLoggingDetails.addSuccessFileDetails(sizeBytes = 1111, mimeType = "image/jpeg")
 
         FileTransferResultLogger.logTransferSuccessOrPartialSuccess(
             operationType =
@@ -104,9 +104,9 @@ class FileTransferResultLoggerTest {
     @Test
     fun logTransferSuccessOrPartialSuccess_success_multipleFiles() {
         val filesLoggingDetails = FilesLoggingDetails()
-        filesLoggingDetails.addSuccessFilesDetails(sizeBytes = 2000, mimeType = "image/png")
-        filesLoggingDetails.addSuccessFilesDetails(sizeBytes = 15000, mimeType = "video/mp4")
-        filesLoggingDetails.addSuccessFilesDetails(sizeBytes = 300000, mimeType = "audio/mp3")
+        filesLoggingDetails.addSuccessFileDetails(sizeBytes = 2000, mimeType = "image/png")
+        filesLoggingDetails.addSuccessFileDetails(sizeBytes = 15000, mimeType = "video/mp4")
+        filesLoggingDetails.addSuccessFileDetails(sizeBytes = 300000, mimeType = "audio/mp3")
 
         FileTransferResultLogger.logTransferSuccessOrPartialSuccess(
             operationType =
@@ -150,13 +150,13 @@ class FileTransferResultLoggerTest {
     fun logTransferSuccessOrPartialSuccess_partialSuccess() {
         val filesLoggingDetails = FilesLoggingDetails()
         // Success
-        filesLoggingDetails.addSuccessFilesDetails(sizeBytes = 5000, mimeType = "image/gif")
-        filesLoggingDetails.addSuccessFilesDetails(sizeBytes = 25000, mimeType = "application/pdf")
+        filesLoggingDetails.addSuccessFileDetails(sizeBytes = 5000, mimeType = "image/gif")
+        filesLoggingDetails.addSuccessFileDetails(sizeBytes = 25000, mimeType = "application/pdf")
         // Failure
-        filesLoggingDetails.addFailedFilesDetails(
+        filesLoggingDetails.addFailedFileDetails(
+            errorCode = TransferErrorCode.TRANSFER_ERROR_REMOVE_ORIGINAL_FILE_VALUE,
             sizeBytes = 100000,
             mimeType = "video/quicktime",
-            errorCode = TransferErrorCode.TRANSFER_ERROR_REMOVE_ORIGINAL_FILE_VALUE,
         )
 
         FileTransferResultLogger.logTransferSuccessOrPartialSuccess(
