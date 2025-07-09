@@ -30,7 +30,6 @@ import android.util.StatsLog
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.dx.mockito.inline.extended.ExtendedMockito
 import com.android.dx.mockito.inline.extended.ExtendedMockito.mockitoSession
-import com.android.privatespace.PrivateSpaceMoveContentEvent.RepeatedFailedFileDetails
 import com.android.privatespace.PrivateSpaceStatsLog
 import com.android.privatespace.PrivatespaceExtensionAtoms
 import com.google.common.truth.Truth.assertThat
@@ -94,8 +93,8 @@ class FileTransferResultLoggerTest {
         // Assert other fields are not set
         assertThat(event.filesFailureCount).isEqualTo(0)
         assertThat(event.totalFailureFilesSizeBucket).isEqualTo(FileSizeBucket.FILE_SIZE_UNKNOWN)
-        assertThat(event.repeatedFailedFileDetails)
-            .isEqualTo(RepeatedFailedFileDetails.getDefaultInstance())
+        assertThat(event.failedFileErrorCodesCount).isEqualTo(0)
+        assertThat(event.failedFileMimeTypesCount).isEqualTo(0)
         assertThat(event.notificationEvent)
             .isEqualTo(NotificationEventType.NOTIFICATION_EVENT_TYPE_UNKNOWN)
         assertThat(event.durationMs).isEqualTo(0)
@@ -139,8 +138,8 @@ class FileTransferResultLoggerTest {
         // Assert other fields are not set
         assertThat(event.filesFailureCount).isEqualTo(0)
         assertThat(event.totalFailureFilesSizeBucket).isEqualTo(FileSizeBucket.FILE_SIZE_UNKNOWN)
-        assertThat(event.repeatedFailedFileDetails)
-            .isEqualTo(RepeatedFailedFileDetails.getDefaultInstance())
+        assertThat(event.failedFileErrorCodesCount).isEqualTo(0)
+        assertThat(event.failedFileMimeTypesCount).isEqualTo(0)
         assertThat(event.notificationEvent)
             .isEqualTo(NotificationEventType.NOTIFICATION_EVENT_TYPE_UNKNOWN)
         assertThat(event.durationMs).isEqualTo(0)
@@ -172,9 +171,7 @@ class FileTransferResultLoggerTest {
         val event = atom.getExtension(PrivatespaceExtensionAtoms.privateSpaceMoveContentEvent)
 
         // Assert primary fields
-        assertThat(event.transferResult)
-            // TODO(b/400696164): fix typo
-            .isEqualTo(TransferResult.TRANSFER_RESULT_PARTIAL_SUCCESS)
+        assertThat(event.transferResult).isEqualTo(TransferResult.TRANSFER_RESULT_PARTIAL_SUCCESS)
         assertThat(event.filesSelectedCount).isEqualTo(3)
 
         // Assert success fields
@@ -192,11 +189,78 @@ class FileTransferResultLoggerTest {
         assertThat(event.filesFailureCount).isEqualTo(1)
         assertThat(event.totalFailureFilesSizeBucket)
             .isEqualTo(FileSizeBucket.FILE_SIZE_10_TO_100_KB)
-        assertThat(event.repeatedFailedFileDetails.failedFileDetailsList).hasSize(1)
-        val failedDetail = event.repeatedFailedFileDetails.getFailedFileDetails(0)
-        assertThat(failedDetail.errorCode)
+        assertThat(event.failedFileErrorCodesCount).isEqualTo(1)
+        assertThat(event.failedFileErrorCodesList[0])
             .isEqualTo(TransferErrorCode.TRANSFER_ERROR_REMOVE_ORIGINAL_FILE)
-        assertThat(failedDetail.fileMimeType).isEqualTo(MimeTypeCategory.MIME_TYPE_CATEGORY_VIDEO)
+        assertThat(event.failedFileMimeTypesCount).isEqualTo(1)
+        assertThat(event.failedFileMimeTypesList[0])
+            .isEqualTo(MimeTypeCategory.MIME_TYPE_CATEGORY_VIDEO)
+    }
+
+    @Test
+    fun logTransferSuccessOrPartialSuccess_partialSuccess_checkOrderOfMimeTypesAndErrorCodes() {
+        val filesLoggingDetails = FilesLoggingDetails()
+        // Success
+        filesLoggingDetails.addSuccessFileDetails(sizeBytes = 5000, mimeType = "image/gif")
+        filesLoggingDetails.addSuccessFileDetails(sizeBytes = 25000, mimeType = "application/pdf")
+        // Failure
+        filesLoggingDetails.addFailedFileDetails(
+            errorCode = TransferErrorCode.TRANSFER_ERROR_COPY_FILE_VALUE,
+            sizeBytes = 100000,
+            mimeType = "video/quicktime",
+        )
+        filesLoggingDetails.addFailedFileDetails(
+            errorCode = TransferErrorCode.TRANSFER_ERROR_ABOVE_AVAILABLE_DEVICE_STORAGE_VALUE,
+            sizeBytes = 100000,
+            mimeType = "audio/mp3",
+        )
+        filesLoggingDetails.addFailedFileDetails(
+            errorCode = TransferErrorCode.TRANSFER_ERROR_REMOVE_ORIGINAL_FILE_VALUE,
+            sizeBytes = 100000,
+            mimeType = "video/mp4",
+        )
+
+        FileTransferResultLogger.logTransferSuccessOrPartialSuccess(
+            operationType =
+                PrivateSpaceStatsLog
+                    .PRIVATE_SPACE_MOVE_CONTENT_EVENT__OPERATION_TYPE__OPERATION_MOVE,
+            5, // 2 success + 3 failure
+            filesLoggingDetails,
+        )
+
+        ExtendedMockito.verify { StatsLog.write(statsEventCaptor.capture()) }
+        val atom = StatsEventTestUtils.convertToAtom(statsEventCaptor.firstValue, registry)
+        val event = atom.getExtension(PrivatespaceExtensionAtoms.privateSpaceMoveContentEvent)
+
+        // Assert primary fields
+        assertThat(event.transferResult).isEqualTo(TransferResult.TRANSFER_RESULT_PARTIAL_SUCCESS)
+        assertThat(event.filesSelectedCount).isEqualTo(5)
+
+        // Assert success fields
+        assertThat(event.filesSuccessCount).isEqualTo(2)
+        assertThat(event.successFileMimeTypesList)
+            .containsExactly(
+                MimeTypeCategory.MIME_TYPE_CATEGORY_IMAGE,
+                MimeTypeCategory.MIME_TYPE_CATEGORY_PDF,
+            )
+            .inOrder()
+
+        // Assert failure fields
+        assertThat(event.filesFailureCount).isEqualTo(3)
+        assertThat(event.failedFileErrorCodesList)
+            .containsExactly(
+                TransferErrorCode.TRANSFER_ERROR_COPY_FILE,
+                TransferErrorCode.TRANSFER_ERROR_ABOVE_AVAILABLE_DEVICE_STORAGE,
+                TransferErrorCode.TRANSFER_ERROR_REMOVE_ORIGINAL_FILE,
+            )
+            .inOrder()
+        assertThat(event.failedFileMimeTypesList)
+            .containsExactly(
+                MimeTypeCategory.MIME_TYPE_CATEGORY_VIDEO,
+                MimeTypeCategory.MIME_TYPE_CATEGORY_AUDIO,
+                MimeTypeCategory.MIME_TYPE_CATEGORY_VIDEO,
+            )
+            .inOrder()
     }
 
     @Test
@@ -215,27 +279,23 @@ class FileTransferResultLoggerTest {
         val atom = StatsEventTestUtils.convertToAtom(statsEventCaptor.firstValue, registry)
         assertThat(atom.hasExtension(PrivatespaceExtensionAtoms.privateSpaceMoveContentEvent))
             .isTrue()
-        val privateSpaceMoveContentEvent =
-            atom.getExtension(PrivatespaceExtensionAtoms.privateSpaceMoveContentEvent)
+        val event = atom.getExtension(PrivatespaceExtensionAtoms.privateSpaceMoveContentEvent)
 
-        assertThat(privateSpaceMoveContentEvent.operationType)
-            .isEqualTo(OperationType.OPERATION_MOVE)
-        assertThat(privateSpaceMoveContentEvent.transferResult)
-            .isEqualTo(TransferResult.TRANSFER_RESULT_FAILURE)
-        assertThat(privateSpaceMoveContentEvent.filesSelectedCount).isEqualTo(fileSelectedCount)
-        assertThat(privateSpaceMoveContentEvent.filesFailureCount).isEqualTo(fileSelectedCount)
-        assertThat(privateSpaceMoveContentEvent.totalFailureFilesSizeBucket)
+        assertThat(event.operationType).isEqualTo(OperationType.OPERATION_MOVE)
+        assertThat(event.transferResult).isEqualTo(TransferResult.TRANSFER_RESULT_FAILURE)
+        assertThat(event.filesSelectedCount).isEqualTo(fileSelectedCount)
+        assertThat(event.filesFailureCount).isEqualTo(fileSelectedCount)
+        assertThat(event.totalFailureFilesSizeBucket)
             .isEqualTo(FileSizeBucket.FILE_SIZE_10_TO_100_KB)
 
         // Assert other fields are not set
-        assertThat(privateSpaceMoveContentEvent.filesSuccessCount).isEqualTo(0)
-        assertThat(privateSpaceMoveContentEvent.totalSuccessFilesSizeBucket)
-            .isEqualTo(FileSizeBucket.FILE_SIZE_UNKNOWN)
-        assertThat(privateSpaceMoveContentEvent.repeatedFailedFileDetails)
-            .isEqualTo(RepeatedFailedFileDetails.getDefaultInstance())
-        assertThat(privateSpaceMoveContentEvent.successFileMimeTypesList).isEmpty()
-        assertThat(privateSpaceMoveContentEvent.notificationEvent)
+        assertThat(event.filesSuccessCount).isEqualTo(0)
+        assertThat(event.totalSuccessFilesSizeBucket).isEqualTo(FileSizeBucket.FILE_SIZE_UNKNOWN)
+        assertThat(event.failedFileErrorCodesCount).isEqualTo(0)
+        assertThat(event.failedFileMimeTypesCount).isEqualTo(0)
+        assertThat(event.successFileMimeTypesList).isEmpty()
+        assertThat(event.notificationEvent)
             .isEqualTo(NotificationEventType.NOTIFICATION_EVENT_TYPE_UNKNOWN)
-        assertThat(privateSpaceMoveContentEvent.durationMs).isEqualTo(0)
+        assertThat(event.durationMs).isEqualTo(0)
     }
 }
