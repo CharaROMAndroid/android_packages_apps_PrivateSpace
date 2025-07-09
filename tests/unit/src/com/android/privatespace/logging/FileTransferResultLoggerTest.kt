@@ -264,6 +264,57 @@ class FileTransferResultLoggerTest {
     }
 
     @Test
+    fun logTransferSuccessOrPartialSuccess_partialSuccess_withNullMimeType() {
+        val filesLoggingDetails = FilesLoggingDetails()
+        // Failed file with a null mime type
+        filesLoggingDetails.addFailedFileDetails(
+            errorCode = TransferErrorCode.TRANSFER_ERROR_GET_METADATA_VALUE,
+            sizeBytes = 200000,
+            mimeType = null,
+        )
+
+        // Failed file without mime type
+        filesLoggingDetails.addFailedFileDetails(
+            errorCode = TransferErrorCode.TRANSFER_ERROR_ABOVE_AVAILABLE_DEVICE_STORAGE_VALUE,
+            sizeBytes = 300000,
+        )
+
+        FileTransferResultLogger.logTransferSuccessOrPartialSuccess(
+            operationType =
+                PrivateSpaceStatsLog
+                    .PRIVATE_SPACE_MOVE_CONTENT_EVENT__OPERATION_TYPE__OPERATION_MOVE,
+            2,
+            filesLoggingDetails,
+        )
+
+        ExtendedMockito.verify { StatsLog.write(statsEventCaptor.capture()) }
+        val atom = StatsEventTestUtils.convertToAtom(statsEventCaptor.firstValue, registry)
+        val event = atom.getExtension(PrivatespaceExtensionAtoms.privateSpaceMoveContentEvent)
+
+        // Assert primary fields
+        assertThat(event.transferResult).isEqualTo(TransferResult.TRANSFER_RESULT_PARTIAL_SUCCESS)
+        assertThat(event.filesSelectedCount).isEqualTo(2)
+
+        // Assert success fields
+        assertThat(event.filesSuccessCount).isEqualTo(0)
+        assertThat(event.successFileMimeTypesList).isEmpty()
+
+        // Assert failure fields
+        assertThat(event.filesFailureCount).isEqualTo(2)
+        assertThat(event.failedFileErrorCodesList)
+            .containsExactly(
+                TransferErrorCode.TRANSFER_ERROR_GET_METADATA,
+                TransferErrorCode.TRANSFER_ERROR_ABOVE_AVAILABLE_DEVICE_STORAGE,
+            )
+            .inOrder()
+        assertThat(event.failedFileMimeTypesList)
+            .containsExactly(
+                MimeTypeCategory.MIME_TYPE_CATEGORY_UNKNOWN,
+                MimeTypeCategory.MIME_TYPE_CATEGORY_UNKNOWN,
+            )
+    }
+
+    @Test
     fun logTransferFailure() {
         val fileSelectedCount = 5
 
