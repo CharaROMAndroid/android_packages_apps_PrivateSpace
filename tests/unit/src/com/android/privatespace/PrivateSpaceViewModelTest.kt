@@ -52,6 +52,7 @@ import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RequiresFlagsEnabled(Flags.FLAG_ENABLE_MOVING_CONTENT_INTO_PRIVATE_SPACE)
@@ -124,6 +125,14 @@ class PrivateSpaceViewModelTest {
             .isFalse()
         assertThat(privateSpaceViewModel.uiState)
             .isEqualTo(PrivateSpaceUiState.SHOW_TOO_MANY_FILES_SELECTED_DIALOG)
+    }
+
+    @Test
+    fun validateSelectedFileLimits_moreThanFilesCountLimit_noCallsToStorageHelper() {
+        val selectedUris: List<Uri> = (1..101).map { i -> Uri.parse("content://authority/item/$i") }
+        privateSpaceViewModel.validateSelectedFileLimits(mockContext, selectedUris)
+
+        verifyNoInteractions(mockStorageHelper)
     }
 
     @Test
