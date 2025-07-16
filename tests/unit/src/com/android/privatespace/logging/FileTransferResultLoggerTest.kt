@@ -349,4 +349,68 @@ class FileTransferResultLoggerTest {
             .isEqualTo(NotificationEventType.NOTIFICATION_EVENT_TYPE_UNKNOWN)
         assertThat(event.durationMs).isEqualTo(0)
     }
+
+    @Test
+    fun logTransferFailedOnPrechecks() {
+        val errorCode = TransferErrorCode.TRANSFER_ERROR_ABOVE_AVAILABLE_DEVICE_STORAGE
+        val numberOfFiles = 3
+        val totalSizeFilesSelected = 50000L // 50KB
+
+        FileTransferResultLogger.logTransferFailedOnPrechecks(
+            errorCode.number,
+            numberOfFiles,
+            totalSizeFilesSelected,
+        )
+
+        ExtendedMockito.verify { StatsLog.write(statsEventCaptor.capture()) }
+        val atom = StatsEventTestUtils.convertToAtom(statsEventCaptor.firstValue, registry)
+        assertThat(atom.hasExtension(PrivatespaceExtensionAtoms.privateSpaceMoveContentEvent))
+            .isTrue()
+        val event = atom.getExtension(PrivatespaceExtensionAtoms.privateSpaceMoveContentEvent)
+
+        assertThat(event.operationType).isEqualTo(OperationType.OPERATION_UNKNOWN)
+        assertThat(event.transferResult).isEqualTo(TransferResult.TRANSFER_RESULT_FAILURE)
+        assertThat(event.filesSelectedCount).isEqualTo(numberOfFiles)
+        assertThat(event.filesFailureCount).isEqualTo(numberOfFiles)
+        assertThat(event.totalFailureFilesSizeBucket)
+            .isEqualTo(FileSizeBucket.FILE_SIZE_10_TO_100_KB)
+        assertThat(event.failedFileErrorCodesList).isEqualTo(List(numberOfFiles) { errorCode })
+
+        // Assert other fields are not set
+        assertThat(event.filesSuccessCount).isEqualTo(0)
+        assertThat(event.totalSuccessFilesSizeBucket).isEqualTo(FileSizeBucket.FILE_SIZE_UNKNOWN)
+        assertThat(event.failedFileMimeTypesCount).isEqualTo(0)
+        assertThat(event.successFileMimeTypesList).isEmpty()
+        assertThat(event.notificationEvent)
+            .isEqualTo(NotificationEventType.NOTIFICATION_EVENT_TYPE_UNKNOWN)
+        assertThat(event.durationMs).isEqualTo(0)
+    }
+
+    @Test
+    fun logAnotherTransferInProgressEvent() {
+        FileTransferResultLogger.logAnotherTransferInProgressEvent()
+
+        ExtendedMockito.verify { StatsLog.write(statsEventCaptor.capture()) }
+        val atom = StatsEventTestUtils.convertToAtom(statsEventCaptor.firstValue, registry)
+        assertThat(atom.hasExtension(PrivatespaceExtensionAtoms.privateSpaceMoveContentEvent))
+            .isTrue()
+        val event = atom.getExtension(PrivatespaceExtensionAtoms.privateSpaceMoveContentEvent)
+
+        assertThat(event.operationType).isEqualTo(OperationType.OPERATION_UNKNOWN)
+        assertThat(event.transferResult).isEqualTo(TransferResult.TRANSFER_RESULT_FAILURE)
+        assertThat(event.failedFileErrorCodesList)
+            .containsExactly(TransferErrorCode.TRANSFER_ERROR_ANOTHER_TRANSFER_IN_PROGRESS)
+
+        // Assert other fields are not set or are 0
+        assertThat(event.filesSelectedCount).isEqualTo(0)
+        assertThat(event.filesSuccessCount).isEqualTo(0)
+        assertThat(event.filesFailureCount).isEqualTo(0)
+        assertThat(event.totalSuccessFilesSizeBucket).isEqualTo(FileSizeBucket.FILE_SIZE_UNKNOWN)
+        assertThat(event.totalFailureFilesSizeBucket).isEqualTo(FileSizeBucket.FILE_SIZE_UNKNOWN)
+        assertThat(event.failedFileMimeTypesCount).isEqualTo(0)
+        assertThat(event.successFileMimeTypesList).isEmpty()
+        assertThat(event.notificationEvent)
+            .isEqualTo(NotificationEventType.NOTIFICATION_EVENT_TYPE_UNKNOWN)
+        assertThat(event.durationMs).isEqualTo(0)
+    }
 }
