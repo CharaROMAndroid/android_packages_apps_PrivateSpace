@@ -23,8 +23,11 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
+import com.android.privatespace.PrivateSpaceStatsLog
 import com.android.privatespace.StorageHelper
 import com.android.privatespace.StorageHelperImpl
+import com.android.privatespace.logging.FileTransferResultLogger
+import com.android.privatespace.logging.FilesLoggingDetails
 import java.io.FileNotFoundException
 import java.io.IOException
 
@@ -39,6 +42,7 @@ class FileTransferManagerImpl(
     private var context: Context,
     private var fileTransferStateRepository: IFileTransferStateRepository,
     private var storageHelper: StorageHelper = StorageHelperImpl,
+    private var filesLoggingDetails: FilesLoggingDetails = FilesLoggingDetails(),
 ) : IFileTransferManager {
     private val contentResolver = context.contentResolver
     private var lastUpdatedTime: Long = 0L
@@ -78,6 +82,13 @@ class FileTransferManagerImpl(
 
         val availableDeviceStorage = storageHelper.getAvailableDeviceStorage()
         if (totalBytes > availableDeviceStorage) {
+            FileTransferResultLogger.logTransferFailedOnPrechecks(
+                errorCode =
+                    PrivateSpaceStatsLog
+                        .PRIVATE_SPACE_MOVE_CONTENT_EVENT__FAILED_FILE_ERROR_CODES__TRANSFER_ERROR_ABOVE_AVAILABLE_DEVICE_STORAGE,
+                numberOfFiles = uris.size,
+                totalSizeFilesSelected = totalBytes,
+            )
             notificationsHelper.postNotEnoughStorageNotification(keepOriginal)
             logAllFilesFailedTransfer(
                 logMessage =
@@ -91,6 +102,7 @@ class FileTransferManagerImpl(
             val metadata = getFileMetadata(sourceUri)
             if (metadata == null) {
                 logAndMarkError(logMessage = "Unable to get metadata for uri: $sourceUri")
+                // error handled inside of the getFileMetadata method
                 continue
             }
 
@@ -100,12 +112,18 @@ class FileTransferManagerImpl(
             val newUri = createNewMediaEntry(displayName, mimeType, destinationPath)
             if (newUri == null) {
                 logAndMarkError(logMessage = "Failed to create new media entry for: $displayName")
+                filesLoggingDetails.addFailedFileDetails(
+                    errorCode =
+                        PrivateSpaceStatsLog
+                            .PRIVATE_SPACE_MOVE_CONTENT_EVENT__FAILED_FILE_ERROR_CODES__TRANSFER_ERROR_CREATE_NEW_MEDIA_ENTRY,
+                    sizeBytes = 0,
+                    mimeType = mimeType,
+                )
                 continue
             }
-
             // TODO(b/403206691): We should probably do this operation in parallel
             val copySuccess =
-                copySingleFile(sourceUri, newUri, totalBytes) { newProgress ->
+                copySingleFile(sourceUri, newUri, totalBytes, mimeType) { newProgress ->
                     if (newProgress - progress >= 1) {
                         progress = newProgress
                         notificationsHelper.updateProgressNotification(
@@ -116,10 +134,19 @@ class FileTransferManagerImpl(
                     }
                 }
             // TODO(b/400701740): add a test that the original file is not removed when copy failed
-            if (copySuccess) {
-                removeFileIfRequired(sourceUri, keepOriginal)
+            if (copySuccess && removeFileIfRequired(sourceUri, keepOriginal, mimeType)) {
+                filesLoggingDetails.addSuccessFileDetails(
+                    // TODO(b/400696164): refactor StorageHelper to support size-per-file info
+                    sizeBytes = 0,
+                    mimeType = mimeType,
+                )
             }
         }
+        FileTransferResultLogger.logMoveContentResultEvent(
+            keepOriginal = keepOriginal,
+            filesSelectedCount = uris.size,
+            filesLoggingDetails = filesLoggingDetails,
+        )
     }
 
     /**
@@ -143,7 +170,20 @@ class FileTransferManagerImpl(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             )
 
-        contentResolver.query(uri, projection, null, null)?.use { cursor ->
+        val cursor = contentResolver.query(uri, projection, null, null)
+
+        if (cursor == null) {
+            logAndMarkError(logMessage = "Failed to query URI: $uri")
+            filesLoggingDetails.addFailedFileDetails(
+                errorCode =
+                    PrivateSpaceStatsLog
+                        .PRIVATE_SPACE_MOVE_CONTENT_EVENT__FAILED_FILE_ERROR_CODES__TRANSFER_ERROR_QUERY_URI,
+                sizeBytes = 0,
+            )
+            return null
+        }
+
+        cursor.use { cursor ->
             if (cursor.moveToFirst()) {
                 try {
                     val displayName =
@@ -154,14 +194,36 @@ class FileTransferManagerImpl(
                         )
                     val mimeType: String = contentResolver.getType(uri) ?: DEFAULT_MIMETYPE
                     return FileMetadata(displayName, mimeType)
-                } catch (e: IllegalArgumentException) {
-                    logAndMarkError(
-                        logMessage = "getFileMetadata: Could not retrieve the file name ",
-                        e,
-                    )
+                } catch (e: Exception) {
+                    when (e) {
+                        is IllegalArgumentException,
+                        is SecurityException,
+                        is NullPointerException -> {
+                            logAndMarkError(
+                                logMessage = "getFileMetadata: Could not retrieve the file name ",
+                                e,
+                            )
+                            filesLoggingDetails.addFailedFileDetails(
+                                errorCode =
+                                    PrivateSpaceStatsLog
+                                        .PRIVATE_SPACE_MOVE_CONTENT_EVENT__FAILED_FILE_ERROR_CODES__TRANSFER_ERROR_GET_FILE_NAME,
+                                sizeBytes = 0,
+                            )
+                            return null
+                        }
+
+                        else -> throw e
+                    }
                 }
             }
-        } ?: { logAndMarkError(logMessage = "Failed to query URI: $uri") }
+        }
+        // cursor was empty
+        filesLoggingDetails.addFailedFileDetails(
+            errorCode =
+                PrivateSpaceStatsLog
+                    .PRIVATE_SPACE_MOVE_CONTENT_EVENT__FAILED_FILE_ERROR_CODES__TRANSFER_ERROR_GET_METADATA,
+            sizeBytes = 0,
+        )
         return null
     }
 
@@ -190,14 +252,40 @@ class FileTransferManagerImpl(
         sourceUri: Uri,
         destinationUri: Uri,
         totalBytes: Long,
+        mimeType: String,
         onProgressUpdate: (Int) -> Unit,
     ): Boolean {
         var currentFileCopiedBytes = 0L
         var copySuccess = true
-
         try {
-            contentResolver.openInputStream(sourceUri)?.use { inputStream ->
-                contentResolver.openOutputStream(destinationUri)?.use { outputStream ->
+            val inputStream = contentResolver.openInputStream(sourceUri)
+            if (inputStream == null) {
+                logAndMarkError(logMessage = "Failed to open input stream for URI: $sourceUri")
+                filesLoggingDetails.addFailedFileDetails(
+                    errorCode =
+                        PrivateSpaceStatsLog
+                            .PRIVATE_SPACE_MOVE_CONTENT_EVENT__FAILED_FILE_ERROR_CODES__TRANSFER_ERROR_OPEN_INPUT_STREAM,
+                    sizeBytes = 0,
+                    mimeType = mimeType,
+                )
+                return false
+            }
+            inputStream.use { inputStream ->
+                val outputStream = contentResolver.openOutputStream(destinationUri)
+                if (outputStream == null) {
+                    logAndMarkError(
+                        logMessage = "Failed to open output stream for URI: $destinationUri"
+                    )
+                    filesLoggingDetails.addFailedFileDetails(
+                        errorCode =
+                            PrivateSpaceStatsLog
+                                .PRIVATE_SPACE_MOVE_CONTENT_EVENT__FAILED_FILE_ERROR_CODES__TRANSFER_ERROR_OPEN_OUTPUT_STREAM,
+                        sizeBytes = 0,
+                        mimeType = mimeType,
+                    )
+                    return false
+                }
+                outputStream.use { outputStream ->
                     val buffer = ByteArray(BUFFER_SIZE)
                     var length: Int
 
@@ -222,33 +310,43 @@ class FileTransferManagerImpl(
                         }
                     }
                 }
-                    ?: {
-                        logAndMarkError(
-                            logMessage = "Failed to open output stream for URI: $destinationUri"
-                        )
-                        copySuccess = false
-                    }
             }
-                ?: {
-                    logAndMarkError(logMessage = "Failed to open input stream for URI: $sourceUri")
-                    copySuccess = false
-                }
         } catch (e: IOException) {
             logAndMarkError(logMessage = "Error copying file: ${e.message}")
+            filesLoggingDetails.addFailedFileDetails(
+                errorCode =
+                    PrivateSpaceStatsLog
+                        .PRIVATE_SPACE_MOVE_CONTENT_EVENT__FAILED_FILE_ERROR_CODES__TRANSFER_ERROR_COPY_FILE,
+                sizeBytes = 0,
+                mimeType = mimeType,
+            )
             copySuccess = false
         }
         totalCopiedBytes += currentFileCopiedBytes
         return copySuccess
     }
 
-    private fun removeFileIfRequired(sourceUri: Uri, keepOriginal: Boolean) {
+    private fun removeFileIfRequired(
+        sourceUri: Uri,
+        keepOriginal: Boolean,
+        mimeType: String,
+    ): Boolean {
         if (!keepOriginal) {
             try {
                 DocumentsContract.deleteDocument(contentResolver, sourceUri)
             } catch (e: FileNotFoundException) {
                 logAndMarkError(logMessage = "Unable to remove the original file:", e)
+                filesLoggingDetails.addFailedFileDetails(
+                    errorCode =
+                        PrivateSpaceStatsLog
+                            .PRIVATE_SPACE_MOVE_CONTENT_EVENT__FAILED_FILE_ERROR_CODES__TRANSFER_ERROR_REMOVE_ORIGINAL_FILE,
+                    sizeBytes = 0,
+                    mimeType = mimeType,
+                )
+                return false
             }
         }
+        return true
     }
 
     private fun logAndMarkError(logMessage: String) {
