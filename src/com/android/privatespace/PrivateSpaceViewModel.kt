@@ -124,6 +124,14 @@ open class PrivateSpaceViewModel(
 
     fun validateSelectedFileLimits(context: Context, uris: List<Uri>): Boolean {
         val numberOfFiles = uris.size
+        if (numberOfFiles > MAXIMUM_NUMBER_OF_FILES_ALLOWED) {
+            uiState = PrivateSpaceUiState.SHOW_TOO_MANY_FILES_SELECTED_DIALOG
+            Log.w(
+                TAG,
+                "$numberOfFiles files selected which is above $MAXIMUM_NUMBER_OF_FILES_ALLOWED allowed number of files to transfer at once.",
+            )
+            return false
+        }
         val totalBytes =
             storageHelper.calculateTotalSize(
                 context,
@@ -151,14 +159,6 @@ open class PrivateSpaceViewModel(
             Log.w(
                 TAG,
                 "Total files size is above the $availableDeviceStorage available device storage",
-            )
-            return false
-        }
-        if (numberOfFiles > MAXIMUM_NUMBER_OF_FILES_ALLOWED) {
-            uiState = PrivateSpaceUiState.SHOW_TOO_MANY_FILES_SELECTED_DIALOG
-            Log.w(
-                TAG,
-                "$numberOfFiles files selected which is above $MAXIMUM_NUMBER_OF_FILES_ALLOWED allowed number of files to transfer at once.",
             )
             return false
         }
