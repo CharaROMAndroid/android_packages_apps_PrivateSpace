@@ -27,7 +27,6 @@ import com.android.privatespace.StorageHelper
 import com.android.privatespace.StorageHelperImpl
 import java.io.FileNotFoundException
 import java.io.IOException
-import kotlinx.coroutines.CoroutineScope
 
 /**
  * An object responsible for transferring selected files to the current and removing the original
@@ -39,7 +38,6 @@ class FileTransferManagerImpl(
     private var notificationsHelper: NotificationsHelper,
     private var context: Context,
     private var fileTransferStateRepository: IFileTransferStateRepository,
-    private val scope: CoroutineScope,
     private var storageHelper: StorageHelper = StorageHelperImpl,
 ) : IFileTransferManager {
     private val contentResolver = context.contentResolver
@@ -61,7 +59,7 @@ class FileTransferManagerImpl(
     ) {
         updateTransferState(keepOriginal, transferInProgress = true)
         val numberOfFiles: Int = uris.size
-        var progress: Int = 0
+        var progress = 0
 
         val totalBytes =
             storageHelper.calculateTotalSize(
@@ -129,7 +127,7 @@ class FileTransferManagerImpl(
      * partial transfer notification will be displayed. Otherwise a successful transfer completion
      * notification will be shown.
      */
-    suspend fun postEndOfTransferNotification(numberOfFiles: Int, keepOriginal: Boolean) {
+    fun postEndOfTransferNotification(numberOfFiles: Int, keepOriginal: Boolean) {
         if (failedToTransferSomeFiles) {
             notificationsHelper.displayPartialTransferErrorNotification(keepOriginal)
             return
@@ -188,7 +186,7 @@ class FileTransferManagerImpl(
      *
      * @return total bytes of this file copied
      */
-    private suspend fun copySingleFile(
+    private fun copySingleFile(
         sourceUri: Uri,
         destinationUri: Uri,
         totalBytes: Long,
