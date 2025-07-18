@@ -33,6 +33,7 @@ import com.android.privatespace.filetransfer.FileTransferService.Companion.KEEP_
 import com.android.privatespace.filetransfer.FileTransferService.Companion.SOURCE_URIS_EXTRA
 import com.android.privatespace.filetransfer.FileTransferStateRepository
 import com.android.privatespace.filetransfer.IFileTransferStateRepository
+import com.android.privatespace.logging.FileTransferResultLogger
 import java.util.ArrayList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -46,8 +47,8 @@ open class PrivateSpaceViewModel(
 ) : ViewModel() {
     companion object {
         private const val TAG = "PrivateSpaceViewModel"
-        private const val MAXIMUM_TRANSFER_BYTES_ALLOWED: Long = 2_000_000_000L
-        private const val MAXIMUM_NUMBER_OF_FILES_ALLOWED: Int = 100
+        internal const val MAXIMUM_TRANSFER_BYTES_ALLOWED: Long = 2_000_000_000L
+        internal const val MAXIMUM_NUMBER_OF_FILES_ALLOWED: Int = 100
         internal const val TRANSFER_STATUS_TIMEOUT_MS = 3_000L // 3 seconds
     }
 
@@ -80,6 +81,7 @@ open class PrivateSpaceViewModel(
                 Log.e(TAG, "New transfer invoked while another transfer already in progress")
                 uiState = PrivateSpaceUiState.SHOW_TRANSFER_IN_PROGRESS_DIALOG
                 isPreviousTransferCopy = transferState.keepOriginal
+                FileTransferResultLogger.logAnotherTransferInProgressEvent()
             } else {
                 if (transferState == null) {
                     Log.w(
@@ -130,6 +132,13 @@ open class PrivateSpaceViewModel(
                 TAG,
                 "$numberOfFiles files selected which is above $MAXIMUM_NUMBER_OF_FILES_ALLOWED allowed number of files to transfer at once.",
             )
+            FileTransferResultLogger.logTransferFailedOnPrechecks(
+                numberOfFiles = numberOfFiles,
+                errorCode =
+                    PrivateSpaceStatsLog
+                        .PRIVATE_SPACE_MOVE_CONTENT_EVENT__FAILED_FILE_ERROR_CODES__TRANSFER_ERROR_TOO_MANY_FILES_SELECTED,
+                totalSizeFilesSelected = 0,
+            )
             return false
         }
         val totalBytes =
@@ -152,6 +161,13 @@ open class PrivateSpaceViewModel(
                 TAG,
                 "Total files size is above the $MAXIMUM_TRANSFER_BYTES_ALLOWED maximum transfer bytes",
             )
+            FileTransferResultLogger.logTransferFailedOnPrechecks(
+                numberOfFiles = numberOfFiles,
+                errorCode =
+                    PrivateSpaceStatsLog
+                        .PRIVATE_SPACE_MOVE_CONTENT_EVENT__FAILED_FILE_ERROR_CODES__TRANSFER_ERROR_ABOVE_FILE_SIZE_LIMITS,
+                totalSizeFilesSelected = totalBytes,
+            )
             return false
         }
         if (totalBytes > availableDeviceStorage) {
@@ -159,6 +175,13 @@ open class PrivateSpaceViewModel(
             Log.w(
                 TAG,
                 "Total files size is above the $availableDeviceStorage available device storage",
+            )
+            FileTransferResultLogger.logTransferFailedOnPrechecks(
+                numberOfFiles = numberOfFiles,
+                errorCode =
+                    PrivateSpaceStatsLog
+                        .PRIVATE_SPACE_MOVE_CONTENT_EVENT__FAILED_FILE_ERROR_CODES__TRANSFER_ERROR_ABOVE_AVAILABLE_DEVICE_STORAGE,
+                totalSizeFilesSelected = totalBytes,
             )
             return false
         }

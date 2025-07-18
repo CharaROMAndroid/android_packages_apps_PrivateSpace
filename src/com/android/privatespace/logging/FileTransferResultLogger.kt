@@ -108,4 +108,51 @@ object FileTransferResultLogger {
             /* duration_ms */ 0,
         )
     }
+
+    fun logTransferFailedOnPrechecks(
+        errorCode: Int,
+        numberOfFiles: Int,
+        totalSizeFilesSelected: Long,
+    ) {
+        PrivateSpaceStatsLog.write(
+            PrivateSpaceStatsLog.PRIVATE_SPACE_MOVE_CONTENT_EVENT,
+            /* operation_type */ 0,
+            /* files_selected_count */ numberOfFiles,
+            /* transfer_result */ PrivateSpaceStatsLog
+                .PRIVATE_SPACE_MOVE_CONTENT_EVENT__TRANSFER_RESULT__TRANSFER_RESULT_FAILURE,
+            /* files_success_count */ 0,
+            /* files_failure_count */ numberOfFiles,
+            /* total_success_files_size_bucket */ 0,
+            /* total_failure_files_size_bucket */ FileSizeBucketConverter.getFileSizeBucket(
+                totalSizeFilesSelected
+            ),
+            /* failed_file_error_codes */ IntArray(numberOfFiles) { errorCode },
+            /* failed_file_mime_types */ null,
+            /* success_file_mime_types */ null,
+            /* notification_event */ 0,
+            /* duration_ms */ 0,
+        )
+    }
+
+    fun logAnotherTransferInProgressEvent() {
+        val errorCode =
+            PrivateSpaceStatsLog
+                .PRIVATE_SPACE_MOVE_CONTENT_EVENT__FAILED_FILE_ERROR_CODES__TRANSFER_ERROR_ANOTHER_TRANSFER_IN_PROGRESS
+        PrivateSpaceStatsLog.write(
+            PrivateSpaceStatsLog.PRIVATE_SPACE_MOVE_CONTENT_EVENT,
+            /* operation_type */ 0,
+            /* files_selected_count */ 0,
+            /* transfer_result */ PrivateSpaceStatsLog
+                .PRIVATE_SPACE_MOVE_CONTENT_EVENT__TRANSFER_RESULT__TRANSFER_RESULT_FAILURE,
+            /* files_success_count */ 0,
+            /* files_failure_count */ 0,
+            /* total_success_files_size_bucket */ 0,
+            /* total_failure_files_size_bucket */ 0,
+            /* failed_file_error_codes */ intArrayOf(errorCode),
+            /* failed_file_mime_types */ null,
+            /* success_file_mime_types */ null,
+            /* notification_event */ 0,
+            /* duration_ms */ 0,
+        )
+    }
 }
