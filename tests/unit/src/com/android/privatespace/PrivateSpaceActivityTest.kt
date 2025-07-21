@@ -155,6 +155,8 @@ class PrivateSpaceActivityTest {
                 action = PrivateSpaceActivity.ACTION_OPEN_MARKET_APP
             }
         ActivityScenario.launch<PrivateSpaceActivity>(intent).use { scenario ->
+            waitUntilActivityDestroyed(scenario)
+
             assertThat(scenario.state).isEqualTo(Lifecycle.State.DESTROYED)
         }
     }
@@ -199,6 +201,8 @@ class PrivateSpaceActivityTest {
             }
 
         ActivityScenario.launch<PrivateSpaceActivity>(intent).use { scenario ->
+            waitUntilActivityDestroyed(scenario)
+
             assertThat(scenario.state).isEqualTo(Lifecycle.State.DESTROYED)
         }
     }
@@ -209,6 +213,8 @@ class PrivateSpaceActivityTest {
         val intent = Intent(context, PrivateSpaceActivity::class.java) // action is null by default
 
         ActivityScenario.launch<PrivateSpaceActivity>(intent).use { scenario ->
+            waitUntilActivityDestroyed(scenario)
+
             assertThat(scenario.state).isEqualTo(Lifecycle.State.DESTROYED)
         }
     }
@@ -225,6 +231,21 @@ class PrivateSpaceActivityTest {
 
         ActivityScenario.launch<PrivateSpaceActivity>(launchIntent).use { scenario ->
             assertThat(scenario.state).isEqualTo(Lifecycle.State.DESTROYED)
+        }
+    }
+
+    /** Helper function to wait for an ActivityScenario to reach the DESTROYED Lifecycle.State. */
+    private fun <T : Activity> waitUntilActivityDestroyed(scenario: ActivityScenario<T>) {
+        val pollIntervalMillis = 200L
+        var pollRepetitions = 10 // total wait 2 seconds
+
+        while (scenario.state != Lifecycle.State.DESTROYED) {
+            Thread.sleep(pollIntervalMillis)
+            if (--pollRepetitions <= 0)
+                throw AssertionError(
+                    "Activity Scenario did not reach state destroyed within expected time. " +
+                        "Current state is '${scenario.state}'."
+                )
         }
     }
 }
